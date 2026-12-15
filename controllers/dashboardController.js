@@ -1,5 +1,4 @@
 import Ticket from "../models/Ticket.js";
-import User from "../models/User.js";
 
 export const getDashboardStats = async (req, res) => {
   try {
@@ -40,7 +39,13 @@ export const getDashboardStats = async (req, res) => {
         },
       },
     ]);
-    
+
+    // Get the 5 most recently created tickets
+    const recentTickets = await Ticket.find()
+      .populate("customer", "fname lname")
+      .sort({ createdAt: -1 })
+      .limit(5);
+
     res.status(200).json({
       totalTickets,
       openTickets,
@@ -49,6 +54,7 @@ export const getDashboardStats = async (req, res) => {
       closedTickets,
       priorityStats,
       categoryStats,
+      recentTickets
     });
   } catch (error) {
     res.status(500).json({

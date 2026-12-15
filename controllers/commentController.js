@@ -49,6 +49,9 @@ export const addComment = async (req, res) => {
       message,
     });
 
+    // Populate author details before sending the response
+    await comment.populate("author", "fname lname role");
+
     res.status(201).json({
       message: "Comment added successfully",
       comment,
