@@ -7,11 +7,13 @@ import {
   getUsers,
   updateUserStatus,
 } from "../controllers/authController.js";
+import { updateUser } from "../controllers/userController.js";
 import { protect } from "../middleware/authMiddleware.js";
 import { authorize } from "../middleware/authorizeMiddleware.js";
 import {
   registerValidation,
   loginValidation,
+  profileValidation,
 } from "../validators/authValidator.js";
 
 import { validateRequest } from "../validators/commonValidators.js";
@@ -33,6 +35,15 @@ router.post("/agents", protect, authorize("admin"), createAgent);
 
 // Only admins can view all users
 router.get("/users", protect, authorize("admin"), getUsers);
+
+// Allow logged-in users to update their own profile
+router.patch(
+  "/users/:id",
+  protect,
+  profileValidation,
+  validateRequest,
+  updateUser,
+);
 
 // Only admins can activate or deactivate accounts
 router.patch(

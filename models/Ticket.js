@@ -25,7 +25,7 @@ const ticketSchema = mongoose.Schema(
     },
     category: {
       type: String,
-      enum: ["technical", "billing", "general"],
+      enum: ["technical", "billing", "account", "other"],
       required: true,
     },
     // The customer who created this ticket

@@ -28,7 +28,7 @@ export const createTicketValidation = [
   body("category")
     .notEmpty()
     .withMessage("Ticket category is required")
-    .isIn(["technical", "billing", "general"])
+    .isIn(["technical", "billing", "account", "other"])
     .withMessage("Invalid ticket category"),
 ];
 

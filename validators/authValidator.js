@@ -1,4 +1,4 @@
-import { body, validationResult } from "express-validator";
+import { body } from "express-validator";
 
 // Validate user registration fields
 export const registerValidation = [
@@ -14,8 +14,7 @@ export const registerValidation = [
     .notEmpty()
     .withMessage("Email is required")
     .isEmail()
-    .withMessage("Please provide a valid email")
-    .normalizeEmail(),
+    .withMessage("Please provide a valid email"),
 
   // Validate password strength
   body("password")
@@ -42,10 +41,22 @@ export const loginValidation = [
     .notEmpty()
     .withMessage("Email is required")
     .isEmail()
-    .withMessage("Please provide a valid email")
-    .normalizeEmail(),
+    .withMessage("Please provide a valid email"),
 
   // Password is required
   body("password").notEmpty().withMessage("Password is required"),
 ];
 
+// Validate profile update fields
+export const profileValidation = [
+  body("fname").trim().notEmpty().withMessage("First name is required"),
+
+  body("lname").trim().notEmpty().withMessage("Last name is required"),
+
+  body("email")
+    .trim()
+    .notEmpty()
+    .withMessage("Email is required")
+    .isEmail()
+    .withMessage("Please provide a valid email")
+];
