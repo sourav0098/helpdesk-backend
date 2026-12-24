@@ -220,7 +220,7 @@ export const logoutService = async (refreshToken) => {
   }
 
   // Find the session using its ID
-  const session = await Session.findById(decoded.sid);
+  const session = await Session.findById(decoded.sessionId);
 
   // Check whether the session exists and belongs to this user
   if (!session || session.user.toString() !== decoded.id) {
