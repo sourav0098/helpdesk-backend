@@ -9,7 +9,6 @@ import convertToMs from "../utils/convertToMs.js";
 
 // Handle user login
 export const loginService = async (email, password) => {
-
   // Find user by email
   const user = await User.findOne({ email });
 
@@ -51,8 +50,7 @@ export const loginService = async (email, password) => {
   const refreshToken = jwt.sign(
     {
       id: user._id,
-      sid: sessionId.toString(),
-      jti: crypto.randomUUID(),
+      sessionId: sessionId.toString(),
     },
     process.env.JWT_REFRESH_KEY,
     { expiresIn: process.env.JWT_REFRESH_EXPIRES },
@@ -116,7 +114,7 @@ export const refreshTokenService = async (refreshToken) => {
   }
 
   // Find the session using its unique ID
-  const session = await Session.findById(decoded.sid);
+  const session = await Session.findById(decoded.sessionId);
 
   // Check whether the session exists and belongs to this user
   if (!session || session.user.toString() !== decoded.id) {
@@ -140,7 +138,7 @@ export const refreshTokenService = async (refreshToken) => {
     .update(refreshToken)
     .digest("hex");
 
-  // Check whether the refresh token matches the stored hash
+  // Check whether the incoming token matches the stored hash
   if (session.refreshTokenHash !== refreshTokenHash) {
     // Revoke the session if an old token is reused
     session.revokedAt = new Date();
@@ -172,11 +170,13 @@ export const refreshTokenService = async (refreshToken) => {
   const newRefreshToken = jwt.sign(
     {
       id: user._id,
-      sid: session._id.toString(),
+      sessionId: session._id.toString(),
       jti: crypto.randomUUID(),
     },
     process.env.JWT_REFRESH_KEY,
-    { expiresIn: process.env.JWT_REFRESH_EXPIRES },
+    {
+      expiresIn: process.env.JWT_REFRESH_EXPIRES,
+    },
   );
 
   // Hash the new refresh token
@@ -188,6 +188,7 @@ export const refreshTokenService = async (refreshToken) => {
   // Update the existing session
   session.refreshTokenHash = newRefreshTokenHash;
 
+  // Extend session expiry
   session.expiresAt = new Date(
     Date.now() + convertToMs(process.env.JWT_REFRESH_EXPIRES),
   );
