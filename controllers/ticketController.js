@@ -22,10 +22,10 @@ export const createTicket = async (req, res) => {
       message: "Ticket created successfully",
       ticket,
     });
-  } catch (err) {
+  } catch (error) {
     res.status(500).json({
       message: "Something went wrong",
-      error: err.message,
+      error: error.message,
     });
   }
 };

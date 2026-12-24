@@ -47,6 +47,15 @@ export const loginValidation = [
   body("password").notEmpty().withMessage("Password is required"),
 ];
 
+// Validate refresh token
+export const refreshTokenValidation = [
+  body("refreshToken")
+    .notEmpty()
+    .withMessage("Refresh token is required")
+    .isString()
+    .withMessage("Invalid refresh token"),
+];
+
 // Validate profile update fields
 export const profileValidation = [
   body("fname").trim().notEmpty().withMessage("First name is required"),

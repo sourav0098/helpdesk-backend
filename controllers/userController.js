@@ -1,4 +1,3 @@
-
 import User from "../models/User.js";
 
 // Update the logged-in user's profile
@@ -42,7 +41,7 @@ export const updateUser = async (req, res) => {
       },
     ).select("-password");
 
-    // Check if user exists
+    // if no user found with matching user id
     if (!updatedUser) {
       return res.status(404).json({
         message: "User not found",

@@ -1,7 +1,13 @@
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import {
+  loginService,
+  refreshTokenService,
+  logoutService,
+  revokeUserSessions
+} from "../services/authService.js";
 
+// Register a user
 export const registerUser = async (req, res) => {
   try {
     const { fname, lname, email, password } = req.body;
@@ -15,7 +21,7 @@ export const registerUser = async (req, res) => {
       });
     }
 
-    // hash the password before storing in db
+    // if no existing user is registered with same email then hash the password before storing in db
     const hashedPassword = await bcrypt.hash(password, 12);
 
     // create a new user in db
@@ -37,7 +43,7 @@ export const registerUser = async (req, res) => {
         role: user.role,
       },
     });
-  } catch (err) {
+  } catch (error) {
     res.status(500).json({
       message: "Registration failed",
       error: error.message,
@@ -51,51 +57,69 @@ export const loginUser = async (req, res) => {
     // Get login credentials
     const { email, password } = req.body;
 
-    // Find user by email
-    const user = await User.findOne({ email });
+    // Call the login service
+    const result = await loginService(email, password);
 
-    if (!user) {
-      return res.status(401).json({
-        message: "Invalid email or password",
-      });
-    }
+    // Send the service result to the client
+    const { status, ...response } = result;
 
-    if (!user.isActive) {
-      return res.status(403).json({
-        message: "Your account has been deactivated",
-      });
-    }
-
-    // Compare entered password with stored hashed password
-    const isPasswordValid = await bcrypt.compare(password, user.password);
-
-    if (!isPasswordValid) {
-      return res.status(401).json({
-        message: "Invalid email or password",
-      });
-    }
-
-    // Generate JWT token
-    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET_KEY, {
-      expiresIn: "1d",
-    });
-
-    // Send token and user details to the client
-    res.status(200).json({
-      message: "Login successful",
-      token,
-      user: {
-        id: user._id,
-        fname: user.fname,
-        lname: user.lname,
-        email: user.email,
-        role: user.role,
-      },
-    });
+    return res.status(status).json(response);
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       message: "Login failed",
       error: error.message,
+    });
+  }
+};
+
+// Generate a new access token using the refresh token
+export const refreshAccessToken = async (req, res) => {
+  try {
+    // Get refresh token from request body
+    const { refreshToken } = req.body;
+
+    if (!refreshToken) {
+      return res.status(401).json({
+        message: "Refresh token is required",
+      });
+    }
+
+    // Call refresh token service
+    const result = await refreshTokenService(refreshToken);
+
+    // Send service result to client
+    const { status, ...response } = result;
+
+    return res.status(status).json(response);
+  } catch (error) {
+    return res.status(500).json({
+      message: "Failed to refresh token",
+    });
+  }
+};
+
+// Logout user
+export const logoutUser = async (req, res) => {
+  try {
+    // Get refresh token from request body
+    const { refreshToken } = req.body;
+
+    if (!refreshToken) {
+      return res.status(401).json({
+        message: "Refresh token is required",
+      });
+    }
+
+    // Call logout service
+    const result = await logoutService(refreshToken);
+
+    // Send service result to client
+    const { status, ...response } = result;
+
+    return res.status(status).json(response);
+  } catch (error) {
+    return res.status(500).json({
+      message: "Logout failed",
     });
   }
 };
@@ -194,8 +218,8 @@ export const getUsers = async (req, res) => {
 // Update user active status
 export const updateUserStatus = async (req, res) => {
   try {
-    const { isActive } = req.body;
     const userId = req.params.id;
+    const { isActive } = req.body;
 
     // Validate isActive
     if (typeof isActive !== "boolean") {
@@ -216,7 +240,13 @@ export const updateUserStatus = async (req, res) => {
     // Update account status
     user.isActive = isActive;
 
+    // Save the document in MongoDB
     await user.save();
+
+    // Revoke all active sessions if the account is deactivated
+    if (!isActive) {
+      await revokeUserSessions(userId);
+    }
 
     res.status(200).json({
       message: `User account ${isActive ? "activated" : "deactivated"} successfully`,

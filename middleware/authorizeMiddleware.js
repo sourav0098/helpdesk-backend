@@ -8,7 +8,7 @@ export const authorize = (...roles) => {
       });
     }
 
-    // Allow the request to continue
+    // If user is authorized allow the request to continue
     next();
   };
 };

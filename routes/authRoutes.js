@@ -6,6 +6,8 @@ import {
   createAgent,
   getUsers,
   updateUserStatus,
+  refreshAccessToken,
+  logoutUser,
 } from "../controllers/authController.js";
 import { updateUser } from "../controllers/userController.js";
 import { protect } from "../middleware/authMiddleware.js";
@@ -14,6 +16,7 @@ import {
   registerValidation,
   loginValidation,
   profileValidation,
+  refreshTokenValidation,
 } from "../validators/authValidator.js";
 
 import { validateRequest } from "../validators/commonValidators.js";
@@ -26,6 +29,17 @@ router.post("/register", registerValidation, validateRequest, registerUser);
 
 // login a user
 router.post("/login", loginValidation, validateRequest, loginUser);
+
+// Refresh access token
+router.post(
+  "/refresh",
+  refreshTokenValidation,
+  validateRequest,
+  refreshAccessToken,
+);
+
+// Logout user
+router.post("/logout", refreshTokenValidation, validateRequest, logoutUser);
 
 // Only admins can view the list of agents
 router.get("/agents", protect, authorize("admin"), getAgents);
