@@ -16,7 +16,6 @@ import {
   registerValidation,
   loginValidation,
   profileValidation,
-  refreshTokenValidation,
 } from "../validators/authValidator.js";
 
 import { validateRequest } from "../validators/commonValidators.js";
@@ -31,15 +30,10 @@ router.post("/register", registerValidation, validateRequest, registerUser);
 router.post("/login", loginValidation, validateRequest, loginUser);
 
 // Refresh access token
-router.post(
-  "/refresh",
-  refreshTokenValidation,
-  validateRequest,
-  refreshAccessToken,
-);
+router.post("/refresh", refreshAccessToken);
 
 // Logout user
-router.post("/logout", refreshTokenValidation, validateRequest, logoutUser);
+router.post("/logout", logoutUser);
 
 // Only admins can view the list of agents
 router.get("/agents", protect, authorize("admin"), getAgents);

@@ -1,31 +1,23 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 
-// protect routes by verifying the user's JWT
+// Protect routes by verifying the user's JWT
 export const protect = async (req, res, next) => {
-  // Get the Authorization header
-  const authHeader = req.headers.authorization;
+  // Get access token from the HttpOnly cookie
+  const token = req.cookies.accessToken;
 
-  // Check whether a Bearer token was provided
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+  // Check whether the access token exists
+  if (!token) {
     return res.status(401).json({
       message: "Access denied. No token provided.",
     });
   }
-
-  // Extract the token (everything after "Bearer ")
-  // split(" ") separates the string at the space.
-  // [1] selects the second part, which is the actual JWT.
-  const token = authHeader.split(" ")[1];
 
   let decoded;
 
   try {
     // Verify the JWT using our secret key
     // Checks the token's signature and expiration
-
-    // The Bearer token contains the JWT, and the JWT contains the payload containing the user_id
-    // if the token is invalid or expired then it throws an error
     decoded = jwt.verify(token, process.env.JWT_SECRET_KEY);
   } catch (error) {
     // Return 401 if the token is invalid or expired

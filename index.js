@@ -6,9 +6,15 @@ import { connectDB } from "./config/db.js";
 import ticketRoutes from "./routes/ticketRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import commentRoutes from "./routes/commentRoutes.js";
-import dashboardRoutes from "./routes/dashboardRoutes.js"
+import dashboardRoutes from "./routes/dashboardRoutes.js";
 import { notFound, errorHandler } from "./middleware/errorMiddleware.js";
 import cors from "cors";
+import cookieParser from "cookie-parser";
+import validateOrigin from "./middleware/validateOrigin.js";
+
+import dns from "node:dns";
+
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
 
 // Load environment variables from .env
 dotenv.config();
@@ -31,12 +37,23 @@ app.use(helmet());
 // Log incoming HTTP requests in the terminal
 app.use(morgan("dev"));
 
-// Allow requests from the React frontend
-app.use(cors());
+// Validate request origins
+app.use(validateOrigin);
+
+// Allow requests from the React frontend and support cookies
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL,
+    credentials: true,
+  }),
+);
+
+// Parse cookies from incoming requests
+app.use(cookieParser());
 
 // API routes
 app.use("/api/auth", authRoutes);
-app.use("/api/dashboard",dashboardRoutes)
+app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/tickets", ticketRoutes);
 app.use("/api/tickets", commentRoutes);
 

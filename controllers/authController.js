@@ -4,8 +4,16 @@ import {
   loginService,
   refreshTokenService,
   logoutService,
-  revokeUserSessions
+  revokeUserSessions,
 } from "../services/authService.js";
+import convertToMs from "../utils/convertToMs.js";
+
+// Cookie settings for authentication tokens
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+};
 
 // Register a user
 export const registerUser = async (req, res) => {
@@ -54,17 +62,38 @@ export const registerUser = async (req, res) => {
 // Login an existing user
 export const loginUser = async (req, res) => {
   try {
-    // Get login credentials
+    // Get email and password from the request body
     const { email, password } = req.body;
 
-    // Call the login service
+    // Verify credentials and generate access and refresh tokens
     const result = await loginService(email, password);
 
-    // Send the service result to the client
-    const { status, ...response } = result;
+    // Stop if login fails
+    if (result.status !== 200) {
+      return res.status(result.status).json({
+        message: result.message,
+      });
+    }
 
-    return res.status(status).json(response);
+    // Store access token in an HttpOnly cookie
+    res.cookie("accessToken", result.token, {
+      ...cookieOptions,
+      maxAge: convertToMs(process.env.JWT_ACCESS_EXPIRES), // Cookie expires after 15 minutes
+    });
+
+    // Store refresh token in an HttpOnly cookie
+    res.cookie("refreshToken", result.refreshToken, {
+      ...cookieOptions,
+      maxAge: convertToMs(process.env.JWT_REFRESH_EXPIRES), // Cookie expires after 7 days
+    });
+
+    // Send user details to the frontend without exposing the tokens
+    return res.status(200).json({
+      message: result.message,
+      user: result.user,
+    });
   } catch (error) {
+    // Handle unexpected login errors
     return res.status(500).json({
       message: "Login failed",
       error: error.message,
@@ -75,23 +104,44 @@ export const loginUser = async (req, res) => {
 // Generate a new access token using the refresh token
 export const refreshAccessToken = async (req, res) => {
   try {
-    // Get refresh token from request body
-    const { refreshToken } = req.body;
+    // Get refresh token from the HttpOnly cookie
+    const refreshToken = req.cookies.refreshToken;
 
+    // Stop if refresh token is unavailable
     if (!refreshToken) {
       return res.status(401).json({
         message: "Refresh token is required",
       });
     }
 
-    // Call refresh token service
+    // Verify refresh token and generate new tokens
     const result = await refreshTokenService(refreshToken);
 
-    // Send service result to client
-    const { status, ...response } = result;
+    // Stop if refresh fails
+    if (result.status !== 200) {
+      return res.status(result.status).json({
+        message: result.message,
+      });
+    }
 
-    return res.status(status).json(response);
+    // Store the new access token in an HttpOnly cookie
+    res.cookie("accessToken", result.token, {
+      ...cookieOptions,
+      maxAge: convertToMs(process.env.JWT_ACCESS_EXPIRES),
+    });
+
+    // Store the rotated refresh token in an HttpOnly cookie
+    res.cookie("refreshToken", result.refreshToken, {
+      ...cookieOptions,
+      maxAge: convertToMs(process.env.JWT_REFRESH_EXPIRES),
+    });
+
+    // Send success response without exposing tokens
+    return res.status(200).json({
+      message: result.message,
+    });
   } catch (error) {
+    // Handle unexpected refresh errors
     return res.status(500).json({
       message: "Failed to refresh token",
     });
@@ -101,23 +151,36 @@ export const refreshAccessToken = async (req, res) => {
 // Logout user
 export const logoutUser = async (req, res) => {
   try {
-    // Get refresh token from request body
-    const { refreshToken } = req.body;
+    // Get refresh token from the HttpOnly cookie
+    const refreshToken = req.cookies.refreshToken;
 
+    // Stop if refresh token is unavailable
     if (!refreshToken) {
       return res.status(401).json({
         message: "Refresh token is required",
       });
     }
 
-    // Call logout service
+    // Revoke the user's session in the database
     const result = await logoutService(refreshToken);
 
-    // Send service result to client
-    const { status, ...response } = result;
+    // Stop if logout fails
+    if (result.status !== 200) {
+      return res.status(result.status).json({
+        message: result.message,
+      });
+    }
 
-    return res.status(status).json(response);
+    // Clear both authentication cookies
+    res.clearCookie("accessToken", cookieOptions);
+    res.clearCookie("refreshToken", cookieOptions);
+
+    // Send logout response
+    return res.status(200).json({
+      message: result.message,
+    });
   } catch (error) {
+    // Handle unexpected logout errors
     return res.status(500).json({
       message: "Logout failed",
     });
