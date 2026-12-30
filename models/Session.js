@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 
 // Define the Session schema
@@ -14,6 +13,12 @@ const sessionSchema = new mongoose.Schema(
 
     // Hashed refresh token
     refreshTokenHash: {
+      type: String,
+      required: true,
+    },
+
+    // Hashed CSRF token
+    csrfTokenHash: {
       type: String,
       required: true,
     },

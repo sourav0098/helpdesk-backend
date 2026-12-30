@@ -1,4 +1,5 @@
 import express from "express";
+
 import {
   registerUser,
   loginUser,
@@ -9,9 +10,14 @@ import {
   refreshAccessToken,
   logoutUser,
 } from "../controllers/authController.js";
+
 import { updateUser } from "../controllers/userController.js";
+import { generateCsrfToken } from "../controllers/authController.js";
+
 import { protect } from "../middleware/authMiddleware.js";
 import { authorize } from "../middleware/authorizeMiddleware.js";
+import { validateCsrf } from "../middleware/csrfMiddleware.js";
+
 import {
   registerValidation,
   loginValidation,
@@ -20,17 +26,20 @@ import {
 
 import { validateRequest } from "../validators/commonValidators.js";
 
-// create express route
+// Create Express router
 const router = express.Router();
 
-// register a new user
+// Register a new user
 router.post("/register", registerValidation, validateRequest, registerUser);
 
-// login a user
+// Login a user
 router.post("/login", loginValidation, validateRequest, loginUser);
 
 // Refresh access token
 router.post("/refresh", refreshAccessToken);
+
+// Generate CSRF token for the current session
+router.post("/csrf", protect, generateCsrfToken);
 
 // Logout user
 router.post("/logout", logoutUser);
@@ -38,16 +47,17 @@ router.post("/logout", logoutUser);
 // Only admins can view the list of agents
 router.get("/agents", protect, authorize("admin"), getAgents);
 
-// Only admins can create agent accounts
-router.post("/agents", protect, authorize("admin"), createAgent);
-
 // Only admins can view all users
 router.get("/users", protect, authorize("admin"), getUsers);
+
+// Only admins can create agent accounts
+router.post("/agents", protect, validateCsrf, authorize("admin"), createAgent);
 
 // Allow logged-in users to update their own profile
 router.patch(
   "/users/:id",
   protect,
+  validateCsrf,
   profileValidation,
   validateRequest,
   updateUser,
@@ -57,6 +67,7 @@ router.patch(
 router.patch(
   "/users/:id/status",
   protect,
+  validateCsrf,
   authorize("admin"),
   updateUserStatus,
 );

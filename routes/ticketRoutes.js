@@ -1,4 +1,5 @@
 import express from "express";
+
 import {
   createTicket,
   getTickets,
@@ -7,6 +8,7 @@ import {
   deleteTicket,
   assignTicket,
 } from "../controllers/ticketController.js";
+
 import {
   createTicketValidation,
   updateTicketValidation,
@@ -20,21 +22,13 @@ import {
 } from "../validators/commonValidators.js";
 
 import { getDashboardStats } from "../controllers/dashboardController.js";
+
 import { protect } from "../middleware/authMiddleware.js";
 import { authorize } from "../middleware/authorizeMiddleware.js";
+import { validateCsrf } from "../middleware/csrfMiddleware.js";
 
-// create express route
+// Create Express router
 const router = express.Router();
-
-// Only authenticated users can create tickets using protect middleware
-router.post(
-  "/",
-  protect,
-  authorize("customer"),
-  createTicketValidation,
-  validateRequest,
-  createTicket,
-);
 
 // Get all tickets
 router.get("/", protect, getTicketsValidation, validateRequest, getTickets);
@@ -43,43 +37,52 @@ router.get("/", protect, getTicketsValidation, validateRequest, getTickets);
 router.get("/analytics", protect, authorize("admin"), getDashboardStats);
 
 // Get a single ticket
-router.get(
-  "/:id",
+router.get("/:id", protect, idValidation, validateRequest, getTicketById);
+
+// Only authenticated customers and admin can create tickets
+router.post(
+  "/",
   protect,
-  idValidation,
+  validateCsrf,
+  authorize("customer","admin"),
+  createTicketValidation,
   validateRequest,
-  getTicketById
+  validateRequest,
+  createTicket,
 );
 
 // Update ticket details
 router.put(
   "/:id",
   protect,
+  validateCsrf,
   idValidation,
   updateTicketValidation,
   validateRequest,
-  updateTicket
-);
-
-// Delete ticket (Admin only)
-router.delete(
-  "/:id",
-  protect,
-  authorize("admin"),
-  idValidation,
-  validateRequest,
-  deleteTicket
+  updateTicket,
 );
 
 // Assign ticket (Admin only)
 router.patch(
   "/:id/assign",
   protect,
+  validateCsrf,
   authorize("admin"),
   idValidation,
   assignTicketValidation,
   validateRequest,
-  assignTicket
+  assignTicket,
+);
+
+// Delete ticket (Admin only)
+router.delete(
+  "/:id",
+  protect,
+  validateCsrf,
+  authorize("admin"),
+  idValidation,
+  validateRequest,
+  deleteTicket,
 );
 
 export default router;

@@ -1,4 +1,3 @@
-
 const validateOrigin = (req, res, next) => {
   // Only check requests that can change server data
   const safeMethods = ["GET", "HEAD", "OPTIONS"];

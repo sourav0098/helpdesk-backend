@@ -37,9 +37,6 @@ app.use(helmet());
 // Log incoming HTTP requests in the terminal
 app.use(morgan("dev"));
 
-// Validate request origins
-app.use(validateOrigin);
-
 // Allow requests from the React frontend and support cookies
 app.use(
   cors({
@@ -47,6 +44,9 @@ app.use(
     credentials: true,
   }),
 );
+
+// Validate request origins
+app.use(validateOrigin);
 
 // Parse cookies from incoming requests
 app.use(cookieParser());

@@ -12,7 +12,7 @@ export const loginService = async (email, password) => {
   // Find user by email
   const user = await User.findOne({ email });
 
-  // Check whether user exists
+  // Check if no user exists
   if (!user) {
     return {
       status: 401,
@@ -20,7 +20,7 @@ export const loginService = async (email, password) => {
     };
   }
 
-  // Check whether account is active
+  // Check if account is inactive
   if (!user.isActive) {
     return {
       status: 403,
@@ -31,6 +31,7 @@ export const loginService = async (email, password) => {
   // Compare entered password with stored password hash
   const isPasswordValid = await bcrypt.compare(password, user.password);
 
+  // If password is not valid
   if (!isPasswordValid) {
     return {
       status: 401,
@@ -38,13 +39,34 @@ export const loginService = async (email, password) => {
     };
   }
 
-  // Generate access token (short-lived)
-  const accessToken = jwt.sign({ id: user._id }, process.env.JWT_SECRET_KEY, {
-    expiresIn: process.env.JWT_ACCESS_EXPIRES,
-  });
-
+  // If authentication succeds
   // Create a unique ID for this login session
   const sessionId = new mongoose.Types.ObjectId();
+
+// Generate a CSRF token using the session ID and secret key
+// This allows us to regenerate the same token later without storing the original
+  const csrfToken = crypto
+    .createHmac("sha256", process.env.CSRF_SECRET)
+    .update(sessionId.toString())
+    .digest("hex");
+
+  // Store only the hashed CSRF token in the database
+  const csrfTokenHash = crypto
+    .createHash("sha256")
+    .update(csrfToken)
+    .digest("hex");
+
+  // Generate access token (short-lived)
+  const accessToken = jwt.sign(
+    {
+      id: user._id,
+      sessionId: sessionId.toString(),
+    },
+    process.env.JWT_SECRET_KEY,
+    {
+      expiresIn: process.env.JWT_ACCESS_EXPIRES,
+    },
+  );
 
   // Generate refresh token (long-lived)
   const refreshToken = jwt.sign(
@@ -53,7 +75,9 @@ export const loginService = async (email, password) => {
       sessionId: sessionId.toString(),
     },
     process.env.JWT_REFRESH_KEY,
-    { expiresIn: process.env.JWT_REFRESH_EXPIRES },
+    {
+      expiresIn: process.env.JWT_REFRESH_EXPIRES,
+    },
   );
 
   // Hash refresh token before storing it in the database
@@ -67,9 +91,9 @@ export const loginService = async (email, password) => {
     _id: sessionId,
     user: user._id,
     refreshTokenHash,
+    csrfTokenHash,
 
-    // Date.now() returns the current time in milliseconds.
-    // Add the refresh-token duration to calculate its expiry date.
+    // Calculate session expiry date based on refresh token
     expiresAt: new Date(
       Date.now() + convertToMs(process.env.JWT_REFRESH_EXPIRES),
     ),
@@ -81,6 +105,7 @@ export const loginService = async (email, password) => {
     message: "Login successful",
     token: accessToken,
     refreshToken,
+    csrfToken,
     user: {
       id: user._id,
       fname: user.fname,
@@ -93,9 +118,9 @@ export const loginService = async (email, password) => {
 
 // Handle refresh token process
 export const refreshTokenService = async (refreshToken) => {
-  // Verify the refresh token
   let decoded;
-
+  
+  // Verify the refresh token
   try {
     decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_KEY);
   } catch (error) {
@@ -110,13 +135,13 @@ export const refreshTokenService = async (refreshToken) => {
       };
     }
 
-    throw error;
+    throw error; 
   }
 
   // Find the session using its unique ID
   const session = await Session.findById(decoded.sessionId);
 
-  // Check whether the session exists and belongs to this user
+  // Check if no session exisit or session does not belong to same user
   if (!session || session.user.toString() !== decoded.id) {
     return {
       status: 401,
@@ -124,7 +149,7 @@ export const refreshTokenService = async (refreshToken) => {
     };
   }
 
-  // Check whether the session is revoked or expired
+  // Check if the session is revoked or expired
   if (session.revokedAt || session.expiresAt <= new Date()) {
     return {
       status: 401,
@@ -132,15 +157,15 @@ export const refreshTokenService = async (refreshToken) => {
     };
   }
 
-  // Hash the incoming refresh token
+  // Hash the incoming refresh token to compare with hash stored in db
   const refreshTokenHash = crypto
     .createHash("sha256")
     .update(refreshToken)
     .digest("hex");
 
-  // Check whether the incoming token matches the stored hash
+  // Check if the incoming token does not matches the stored hash
   if (session.refreshTokenHash !== refreshTokenHash) {
-    // Revoke the session if an old token is reused
+    // Revoke the session
     session.revokedAt = new Date();
     await session.save();
 
@@ -161,10 +186,17 @@ export const refreshTokenService = async (refreshToken) => {
     };
   }
 
-  // Generate a new access token
-  const accessToken = jwt.sign({ id: user._id }, process.env.JWT_SECRET_KEY, {
-    expiresIn: process.env.JWT_ACCESS_EXPIRES,
-  });
+  // Generate a new access token with the existing session ID
+  const accessToken = jwt.sign(
+    {
+      id: user._id,
+      sessionId: session._id.toString(),
+    },
+    process.env.JWT_SECRET_KEY,
+    {
+      expiresIn: process.env.JWT_ACCESS_EXPIRES,
+    },
+  );
 
   // Generate a new refresh token
   const newRefreshToken = jwt.sign(
@@ -230,7 +262,7 @@ export const logoutService = async (refreshToken) => {
     };
   }
 
-  // Check whether the session is already revoked
+  // Check if the session is already revoked
   if (session.revokedAt) {
     return {
       status: 200,
@@ -238,10 +270,22 @@ export const logoutService = async (refreshToken) => {
     };
   }
 
+  // Hash the incoming refresh token
+  const refreshTokenHash = crypto
+    .createHash("sha256")
+    .update(refreshToken)
+    .digest("hex");
+
+  // Verify that this is the latest refresh token
+  if (session.refreshTokenHash !== refreshTokenHash) {
+    return {
+      status: 401,
+      message: "Invalid refresh token",
+    };
+  }
+
   // Revoke the session
   session.revokedAt = new Date();
-
-  // Save the updated session
   await session.save();
 
   return {

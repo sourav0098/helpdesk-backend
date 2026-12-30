@@ -1,8 +1,11 @@
+
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import Session from "../models/Session.js";
 
-// Protect routes by verifying the user's JWT
+// Protect routes by verifying the user's JWT and session
 export const protect = async (req, res, next) => {
+  
   // Get access token from the HttpOnly cookie
   const token = req.cookies.accessToken;
 
@@ -17,21 +20,40 @@ export const protect = async (req, res, next) => {
 
   try {
     // Verify the JWT using our secret key
-    // Checks the token's signature and expiration
     decoded = jwt.verify(token, process.env.JWT_SECRET_KEY);
   } catch (error) {
-    // Return 401 if the token is invalid or expired
     return res.status(401).json({
       message: "Invalid or expired token",
     });
   }
 
   try {
-    // Find the user in MongoDB using the ID from the decoded JWT
-    // Exclude the password field from the returned user document
+    // Check whether the access token contains a session ID
+    if (!decoded.sessionId) {
+      return res.status(401).json({
+        message: "Invalid session",
+      });
+    }
+
+    // Find an active session belonging to this user
+    const session = await Session.findOne({
+      _id: decoded.sessionId,
+      user: decoded.id,
+      revokedAt: null,
+      expiresAt: { $gt: new Date() },
+    });
+
+    // Reject requests without a valid active session
+    if (!session) {
+      return res.status(401).json({
+        message: "Session expired or revoked",
+      });
+    }
+
+    // Find the user and exclude the password
     const user = await User.findById(decoded.id).select("-password");
 
-    // Check whether the user still exists in the database
+    // Check whether the user still exists
     if (!user) {
       return res.status(401).json({
         message: "User no longer exists",
@@ -45,13 +67,13 @@ export const protect = async (req, res, next) => {
       });
     }
 
-    // Attach the authenticated user to the request
+    // Attach user and session to the request
     req.user = user;
+    req.session = session;
 
-    // Move to the next middleware or route controller
+    // Continue to the next middleware
     next();
   } catch (error) {
-    // Handle database or other server errors
     return res.status(500).json({
       message: "Authentication failed",
     });

@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import User from "../models/User.js";
+import crypto from "crypto";
 import {
   loginService,
   refreshTokenService,
@@ -12,7 +13,7 @@ import convertToMs from "../utils/convertToMs.js";
 const cookieOptions = {
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
-  sameSite: "lax",
+  sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
 };
 
 // Register a user
@@ -75,6 +76,7 @@ export const loginUser = async (req, res) => {
       });
     }
 
+    // If login is successful
     // Store access token in an HttpOnly cookie
     res.cookie("accessToken", result.token, {
       ...cookieOptions,
@@ -91,6 +93,7 @@ export const loginUser = async (req, res) => {
     return res.status(200).json({
       message: result.message,
       user: result.user,
+      csrfToken: result.csrfToken,
     });
   } catch (error) {
     // Handle unexpected login errors
@@ -107,7 +110,7 @@ export const refreshAccessToken = async (req, res) => {
     // Get refresh token from the HttpOnly cookie
     const refreshToken = req.cookies.refreshToken;
 
-    // Stop if refresh token is unavailable
+    // Stop if no refreshToken found in cookies
     if (!refreshToken) {
       return res.status(401).json({
         message: "Refresh token is required",
@@ -130,7 +133,7 @@ export const refreshAccessToken = async (req, res) => {
       maxAge: convertToMs(process.env.JWT_ACCESS_EXPIRES),
     });
 
-    // Store the rotated refresh token in an HttpOnly cookie
+    // Store the new refresh token in an HttpOnly cookie
     res.cookie("refreshToken", result.refreshToken, {
       ...cookieOptions,
       maxAge: convertToMs(process.env.JWT_REFRESH_EXPIRES),
@@ -184,6 +187,22 @@ export const logoutUser = async (req, res) => {
     return res.status(500).json({
       message: "Logout failed",
     });
+  }
+};
+
+// Generate the CSRF token for the current session
+export const generateCsrfToken = async (req, res, next) => {
+  try {
+    // Recreate the same CSRF token using the session ID
+    const csrfToken = crypto
+      .createHmac("sha256", process.env.CSRF_SECRET)
+      .update(req.session._id.toString())
+      .digest("hex");
+
+    // Send the CSRF token to the frontend
+    res.status(200).json({ csrfToken });
+  } catch (error) {
+    next(error);
   }
 };
 
